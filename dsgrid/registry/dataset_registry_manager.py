@@ -758,6 +758,7 @@ class DatasetRegistryManager(RegistryManagerBase):
             missing_df = missing
             if SCALING_FACTOR_COLUMN in missing_df.columns:
                 missing_df = drop_columns(missing_df, SCALING_FACTOR_COLUMN)
+            df = filter_sql(df, "id IS NOT NULL")
         return df, missing_df
 
     def _read_expected_associations_tables_from_user_path(
