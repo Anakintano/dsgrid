@@ -310,6 +310,36 @@ def test_invalid_load_data_lookup_mismatched_ids(register_dataset):
     expected_errors["match_msg"] = r"Data IDs for .*data.lookup are inconsistent"
 
 
+@pytest.mark.parametrize("scaling_factor", [False, True])
+def test_register_lookup_with_missing_associations(setup_registry_single, scaling_factor):
+    manager, _, config_dir, data_dir = setup_registry_single
+    config_file = config_dir / "dataset.json5"
+    config = load_data(config_file)
+    schema = config["data_layout"]["lookup_data_file"]
+    lookup_file = data_dir / DATASET_ID / "load_data_lookup.json"
+    schema["path"] = str(lookup_file)
+    rows = load_line_delimited_json(lookup_file)
+    missing = {"geography": "06075", "sector": "com", "subsector": "com__QuickServiceRestaurant"}
+    null_row = {**missing, "id": None}
+    if scaling_factor:
+        schema["columns"].append({"name": "scaling_factor", "data_type": "double"})
+        for row in rows:
+            row["scaling_factor"] = 1.0
+        null_row["scaling_factor"] = None
+    dump_line_delimited_json([*rows, null_row], lookup_file)
+    dump_data(config, config_file)
+
+    datasets = manager.dataset_manager
+    datasets.register(config_file, getpass.getuser(), "register inline missing association")
+    version = datasets.get_latest_version(DATASET_ID)
+    lookup = datasets.store.read_lookup_table(DATASET_ID, version)
+    assert set(lookup.id.execute()) == {row["id"] for row in rows}
+    associations = datasets.store.read_missing_associations_tables(DATASET_ID, version)
+    assert associations["missing_associations_from_nulls"].execute().to_dict("records") == [
+        missing
+    ]
+
+
 def test_invalid_load_data_lookup_null_id(register_dataset):
     _, dataset_path, expected_errors = register_dataset
     lookup_file = dataset_path / "load_data_lookup.json"
